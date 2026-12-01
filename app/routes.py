@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
+import jwt
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,7 +13,12 @@ from app.schemas import (
     CalculationCreate,
     CalculationRead,
 )
-from app.security import verify_password
+from app.security import (
+    verify_password,
+    create_access_token,
+    decode_access_token,
+)
+from app.schemas import TokenResponse
 from app.user_service import create_user
 from app.calculation_service import create_calculation
 from app.calculation_factory import CalculationFactory
@@ -197,3 +204,89 @@ def delete_calculation(
         raise
 
     return Response(status_code=204)
+
+
+
+# Module 13: JWT Authentication
+
+@router.post(
+    "/register",
+    response_model=UserRead,
+    status_code=201,
+    tags=["Authentication"],
+)
+def register_user(
+    data: UserCreate,
+    db: Session = Depends(get_db),
+):
+    return register(data, db)
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    tags=["Authentication"],
+)
+def login_user(
+    data: UserLogin,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    user = login(data, db)
+    token = create_access_token(user.id)
+
+    response.set_cookie(
+        key="access_token",
+        value=token,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        max_age=1800,
+    )
+    response.headers["Cache-Control"] = "no-store"
+
+    return TokenResponse(access_token=token)
+
+
+@router.get(
+    "/me",
+    response_model=UserRead,
+    tags=["Authentication"],
+)
+def current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    token = request.cookies.get("access_token")
+
+    authorization = request.headers.get("Authorization")
+    if authorization:
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer":
+            token = None
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required.",
+        )
+
+    try:
+        payload = decode_access_token(token)
+        user_id = int(payload["sub"])
+    except (jwt.InvalidTokenError, ValueError, TypeError) as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token.",
+        ) from exc
+
+    user = db.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found.",
+        )
+
+    return UserRead.model_validate(user)

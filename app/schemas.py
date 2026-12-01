@@ -58,3 +58,10 @@ class CalculationRead(BaseModel):
     b: float
     type: CalculationType
     result: float
+
+
+# Module 13: JWT Authentication Schema
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"

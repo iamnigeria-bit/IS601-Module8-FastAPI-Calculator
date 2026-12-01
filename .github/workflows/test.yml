@@ -8,12 +8,14 @@ on:
       - module10-secure-users
       - module11-calculation-model
       - module12-user-calculation-routes
+      - module13-jwt-authentication
   pull_request:
     branches:
       - main
       - module10-secure-users
       - module11-calculation-model
       - module12-user-calculation-routes
+      - module13-jwt-authentication
   workflow_dispatch:
 
 permissions:
@@ -60,17 +62,28 @@ jobs:
       - name: Install Playwright
         run: python -m playwright install --with-deps chromium
 
+      - name: Configure JWT test secret
+        run: |
+          KEY=$(python -c 'import secrets; print(secrets.token_hex(32))')
+          echo "::add-mask::$KEY"
+          echo "JWT_SECRET_KEY=$KEY" >> "$GITHUB_ENV"
+
       - name: Test PostgreSQL integration
         run: |
           python -m pytest tests/test_users_postgres.py tests/test_calculations_postgres.py tests/integration/test_module12_routes.py -v
 
-      - name: Run all tests
-        run: python -m pytest -q
+      - name: Run unit and integration tests
+        run: python -m pytest -v -m "not e2e"
+
+      - name: Run Playwright E2E tests
+        run: |
+          export DATABASE_URL="$TEST_DATABASE_URL"
+          python -m pytest tests/e2e/ -v -o addopts=""
 
   publish:
     name: Publish Docker Image
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/module12-user-calculation-routes'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/module13-jwt-authentication'
     runs-on: ubuntu-24.04
 
     steps:
@@ -81,12 +94,12 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build image for security scanning
-        run: docker build -t module12-fastapi:scan .
+        run: docker build -t module13-fastapi:scan .
 
       - name: Scan Docker image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: module12-fastapi:scan
+          image-ref: module13-fastapi:scan
           format: table
           exit-code: '1'
           ignore-unfixed: true
@@ -105,4 +118,4 @@ jobs:
           push: true
           tags: |
             brownie97/module10-fastapi:latest
-            brownie97/module10-fastapi:module12
+            brownie97/module10-fastapi:module13
