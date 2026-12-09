@@ -80,6 +80,49 @@ def login(data: UserLogin, db: Session = Depends(get_db)):
     return UserRead.model_validate(user)
 
 
+@router.get(
+    "/me",
+    response_model=UserRead,
+    tags=["Authentication"],
+)
+def current_user(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    token = request.cookies.get("access_token")
+
+    authorization = request.headers.get("Authorization")
+    if authorization:
+        scheme, _, token = authorization.partition(" ")
+        if scheme.lower() != "bearer":
+            token = None
+
+    if not token:
+        raise HTTPException(
+            status_code=401,
+            detail="Authentication required.",
+        )
+
+    try:
+        payload = decode_access_token(token)
+        user_id = int(payload["sub"])
+    except (jwt.InvalidTokenError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired token.",
+        ) from exc
+
+    user = db.get(User, user_id)
+
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="User not found.",
+        )
+
+    return UserRead.model_validate(user)
+
+
 # BROWSE
 
 @router.get(
@@ -87,9 +130,14 @@ def login(data: UserLogin, db: Session = Depends(get_db)):
     response_model=list[CalculationRead],
     tags=["Calculations"],
 )
-def browse_calculations(db: Session = Depends(get_db)):
+def browse_calculations(
+    db: Session = Depends(get_db),
+    user: UserRead = Depends(current_user),
+):
     return db.scalars(
-        select(Calculation).order_by(Calculation.id)
+        select(Calculation)
+        .where(Calculation.user_id == user.id)
+        .order_by(Calculation.id)
     ).all()
 
 
@@ -100,8 +148,17 @@ def browse_calculations(db: Session = Depends(get_db)):
     response_model=CalculationRead,
     tags=["Calculations"],
 )
-def read_calculation(id: int, db: Session = Depends(get_db)):
-    calculation = db.get(Calculation, id)
+def read_calculation(
+    id: int,
+    db: Session = Depends(get_db),
+    user: UserRead = Depends(current_user),
+):
+    calculation = db.scalar(
+        select(Calculation).where(
+            Calculation.id == id,
+            Calculation.user_id == user.id,
+        )
+    )
 
     if calculation is None:
         raise HTTPException(
@@ -123,9 +180,10 @@ def read_calculation(id: int, db: Session = Depends(get_db)):
 def add_calculation(
     data: CalculationCreate,
     db: Session = Depends(get_db),
+    user: UserRead = Depends(current_user),
 ):
     try:
-        return create_calculation(db, data)
+        return create_calculation(db, data, user_id=user.id)
     except (ValueError, OverflowError) as exc:
         raise HTTPException(
             status_code=400,
@@ -144,8 +202,14 @@ def edit_calculation(
     id: int,
     data: CalculationCreate,
     db: Session = Depends(get_db),
+    user: UserRead = Depends(current_user),
 ):
-    calculation = db.get(Calculation, id)
+    calculation = db.scalar(
+        select(Calculation).where(
+            Calculation.id == id,
+            Calculation.user_id == user.id,
+        )
+    )
 
     if calculation is None:
         raise HTTPException(
@@ -187,8 +251,14 @@ def edit_calculation(
 def delete_calculation(
     id: int,
     db: Session = Depends(get_db),
+    user: UserRead = Depends(current_user),
 ):
-    calculation = db.get(Calculation, id)
+    calculation = db.scalar(
+        select(Calculation).where(
+            Calculation.id == id,
+            Calculation.user_id == user.id,
+        )
+    )
 
     if calculation is None:
         raise HTTPException(
@@ -247,46 +317,3 @@ def login_user(
     response.headers["Cache-Control"] = "no-store"
 
     return TokenResponse(access_token=token)
-
-
-@router.get(
-    "/me",
-    response_model=UserRead,
-    tags=["Authentication"],
-)
-def current_user(
-    request: Request,
-    db: Session = Depends(get_db),
-):
-    token = request.cookies.get("access_token")
-
-    authorization = request.headers.get("Authorization")
-    if authorization:
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer":
-            token = None
-
-    if not token:
-        raise HTTPException(
-            status_code=401,
-            detail="Authentication required.",
-        )
-
-    try:
-        payload = decode_access_token(token)
-        user_id = int(payload["sub"])
-    except (jwt.InvalidTokenError, ValueError, TypeError) as exc:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired token.",
-        ) from exc
-
-    user = db.get(User, user_id)
-
-    if user is None:
-        raise HTTPException(
-            status_code=401,
-            detail="User not found.",
-        )
-
-    return UserRead.model_validate(user)

@@ -314,5 +314,141 @@
             }
         }
     </script>
+
+<style>
+#bread-panel {max-width: 850px; margin: 40px auto; padding: 24px; border: 1px solid #ddd; border-radius: 12px; background: #f8f9fc;}
+#bread-panel table {width: 100%; border-collapse: collapse; margin-top: 20px;}
+#bread-panel td, #bread-panel th {padding: 12px; border-bottom: 1px solid #ddd;}
+#bread-panel button {margin: 4px; cursor: pointer;}
+#bread-message {font-weight: bold;}
+</style>
+<section id="bread-panel">
+<h2>My Saved Calculations</h2>
+<p id="bread-user">Checking authentication...</p>
+<div id="bread-guest"><a href="/login">Log In</a> | <a href="/register">Create Account</a></div>
+<div id="bread-tools" hidden>
+<form id="bread-form" novalidate>
+<input id="bread-a" type="number" step="any" placeholder="First number" aria-label="First number">
+<select id="bread-type" aria-label="Operation">
+<option value="add">Addition</option><option value="sub">Subtraction</option>
+<option value="multiply">Multiplication</option><option value="divide">Division</option>
+</select>
+<input id="bread-b" type="number" step="any" placeholder="Second number" aria-label="Second number">
+<button id="bread-save" type="submit">Save Calculation</button>
+<button id="bread-cancel" type="button" hidden>Cancel Edit</button>
+</form>
+<button id="bread-refresh" type="button">Refresh History</button>
+<p id="bread-message" role="status"></p><p id="bread-detail"></p>
+<table><thead><tr><th>ID</th><th>Calculation</th><th>Result</th><th>Actions</th></tr></thead><tbody id="bread-history"></tbody></table>
+</div></section>
+<script>
+(() => {
+const el = id => document.getElementById(id);
+const symbols = {add: '+', sub: '-', multiply: '×', divide: '÷'};
+let editingId = null;
+const message = text => {el('bread-message').textContent = text;};
+async function api(path, method='GET', payload) {
+    const options = {method, credentials:'same-origin', headers:{'Content-Type':'application/json'}};
+    if (payload !== undefined) options.body = JSON.stringify(payload);
+    const response = await fetch(path, options);
+    if (response.status === 204) return null;
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || data.detail || 'Request failed.');
+    return data;
+}
+function reset() {
+    editingId = null;
+    el('bread-form').reset();
+    el('bread-save').textContent = 'Save Calculation';
+    el('bread-cancel').hidden = true;
+}
+const expression = item => `${item.a} ${symbols[item.type]} ${item.b}`;
+async function history() {
+    const records = await api('/calculations');
+    const table = el('bread-history');
+    table.replaceChildren();
+    for (const item of records) {
+        const row = document.createElement('tr');
+        for (const value of [item.id, expression(item), item.result]) {
+            const cell = document.createElement('td');
+            cell.textContent = value;
+            row.appendChild(cell);
+        }
+        const actions = document.createElement('td');
+        for (const action of ['View','Edit','Delete']) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = action;
+            button.onclick = async () => {
+                try {
+                    const path = `/calculations/${item.id}`;
+                    if (action === 'Delete') {
+                        if (!confirm('Delete this calculation?')) return;
+                        await api(path, 'DELETE');
+                        reset();
+                        el('bread-detail').textContent = '';
+                        await history();
+                        message('Calculation deleted.');
+                        return;
+                    }
+                    const record = await api(path);
+                    if (action === 'View') {
+                        el('bread-detail').textContent = `Calculation #${record.id}: ${expression(record)} = ${record.result}`;
+                    } else {
+                        editingId = record.id;
+                        el('bread-a').value = record.a;
+                        el('bread-b').value = record.b;
+                        el('bread-type').value = record.type;
+                        el('bread-save').textContent = 'Update Calculation';
+                        el('bread-cancel').hidden = false;
+                    }
+                } catch (error) {message(error.message);}
+            };
+            actions.appendChild(button);
+        }
+        row.appendChild(actions);
+        table.appendChild(row);
+    }
+}
+el('bread-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const rawA = el('bread-a').value, rawB = el('bread-b').value;
+    const a = Number(rawA), b = Number(rawB), type = el('bread-type').value;
+    if (!rawA.trim() || !rawB.trim() || !Number.isFinite(a) || !Number.isFinite(b)) {
+        message('Both operands must be numbers.'); return;
+    }
+    if (!Object.hasOwn(symbols,type)) {message('Invalid operation.'); return;}
+    if (type === 'divide' && b === 0) {message('Cannot divide by zero.'); return;}
+    const save = el('bread-save');
+    save.disabled = true;
+    try {
+        const editing = editingId !== null;
+        const path = editing ? `/calculations/${editingId}` : '/calculations';
+        const record = await api(path, editing ? 'PUT' : 'POST', {a,b,type});
+        reset(); el('bread-detail').textContent = '';
+        await history();
+        message((editing ? 'Calculation updated.' : 'Calculation saved.') + ' Result: ' + record.result);
+    } catch (error) {message(error.message);}
+    finally {save.disabled = false;}
+});
+el('bread-cancel').onclick = reset;
+el('bread-refresh').onclick = async () => {
+    try {await history(); message('History refreshed.');} catch (error) {message(error.message);}
+};
+(async () => {
+    try {
+        const user = await api('/me');
+        el('bread-user').textContent = 'Signed in as ' + user.username;
+        el('bread-guest').hidden = true;
+        el('bread-tools').hidden = false;
+        await history();
+    } catch (error) {
+        if (el('bread-tools').hidden) el('bread-user').textContent = 'Log in to manage your saved calculations.';
+        else message(error.message);
+    }
+})();
+})();
+</script>
+
 </body>
 </html>

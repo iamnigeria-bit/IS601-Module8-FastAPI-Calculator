@@ -207,6 +207,17 @@ def test_invalid_registration(client, user_data, field, value):
     assert "error" in response.json()
 
 
+
+@pytest.fixture
+def authenticated_client(client, user_data):
+    assert client.post("/register", json=user_data).status_code == 201
+    response = client.post("/login", json={
+        "email": user_data["email"], "password": user_data["password"],
+    })
+    assert response.status_code == 200
+    return client
+
+
 # CALCULATION OPERATIONS
 
 @pytest.mark.parametrize(
@@ -218,8 +229,8 @@ def test_invalid_registration(client, user_data, field, value):
         ("divide", 2),
     ],
 )
-def test_create_calculation(client, db, operation, expected):
-    response = client.post(
+def test_create_calculation(authenticated_client, db, operation, expected):
+    response = authenticated_client.post(
         "/calculations",
         json={"a": 10, "b": 5, "type": operation},
     )
@@ -239,8 +250,8 @@ def test_create_calculation(client, db, operation, expected):
 
 # COMPLETE BREAD LIFECYCLE
 
-def test_calculation_bread(client, db):
-    created = client.post(
+def test_calculation_bread(authenticated_client, db):
+    created = authenticated_client.post(
         "/calculations",
         json={"a": 20, "b": 5, "type": "multiply"},
     )
@@ -251,7 +262,7 @@ def test_calculation_bread(client, db):
     endpoint = f"/calculations/{calculation_id}"
 
     # Browse
-    browsed = client.get("/calculations")
+    browsed = authenticated_client.get("/calculations")
 
     assert browsed.status_code == 200
     assert any(
@@ -260,13 +271,13 @@ def test_calculation_bread(client, db):
     )
 
     # Read
-    retrieved = client.get(endpoint)
+    retrieved = authenticated_client.get(endpoint)
 
     assert retrieved.status_code == 200
     assert retrieved.json()["result"] == 100
 
     # Edit
-    edited = client.put(
+    edited = authenticated_client.put(
         endpoint,
         json={"a": 50, "b": 10, "type": "divide"},
     )
@@ -280,13 +291,13 @@ def test_calculation_bread(client, db):
     assert saved.result == 5
 
     # Delete
-    deleted = client.delete(endpoint)
+    deleted = authenticated_client.delete(endpoint)
 
     assert deleted.status_code == 204
     assert deleted.content == b""
 
     # Confirm deletion
-    assert client.get(endpoint).status_code == 404
+    assert authenticated_client.get(endpoint).status_code == 404
 
     db.expire_all()
     assert db.get(Calculation, calculation_id) is None
@@ -303,12 +314,12 @@ def test_calculation_bread(client, db):
         {"a": 10, "type": "add"},
     ],
 )
-def test_invalid_calculation(client, db, payload):
+def test_invalid_calculation(authenticated_client, db, payload):
     before = db.scalar(
         select(func.count()).select_from(Calculation)
     )
 
-    response = client.post("/calculations", json=payload)
+    response = authenticated_client.post("/calculations", json=payload)
 
     assert response.status_code == 400
     assert "error" in response.json()
@@ -322,8 +333,8 @@ def test_invalid_calculation(client, db, payload):
 
 # INVALID UPDATE
 
-def test_invalid_update(client, db):
-    created = client.post(
+def test_invalid_update(authenticated_client, db):
+    created = authenticated_client.post(
         "/calculations",
         json={"a": 10, "b": 5, "type": "add"},
     )
@@ -333,7 +344,7 @@ def test_invalid_update(client, db):
     calculation_id = created.json()["id"]
     endpoint = f"/calculations/{calculation_id}"
 
-    response = client.put(
+    response = authenticated_client.put(
         endpoint,
         json={"a": 10, "b": 0, "type": "divide"},
     )
@@ -349,14 +360,14 @@ def test_invalid_update(client, db):
 
 # MISSING RECORDS
 
-def test_missing_calculation(client):
+def test_missing_calculation(authenticated_client):
     endpoint = "/calculations/-1"
 
-    assert client.get(endpoint).status_code == 404
+    assert authenticated_client.get(endpoint).status_code == 404
 
-    assert client.put(
+    assert authenticated_client.put(
         endpoint,
         json={"a": 10, "b": 5, "type": "add"},
     ).status_code == 404
 
-    assert client.delete(endpoint).status_code == 404
+    assert authenticated_client.delete(endpoint).status_code == 404

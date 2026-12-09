@@ -8,7 +8,8 @@ from app.schemas import CalculationCreate, CalculationRead
 
 def create_calculation(
     db: Session,
-    data: CalculationCreate
+    data: CalculationCreate,
+    user_id: int | None = None
 ) -> CalculationRead:
     # Select the correct mathematical operation
     operation = CalculationFactory.create(data.type)
@@ -18,6 +19,7 @@ def create_calculation(
 
     # Create a database record
     calculation = Calculation(
+        user_id=user_id,
         a=data.a,
         b=data.b,
         type=data.type,

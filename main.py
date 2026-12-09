@@ -128,6 +128,18 @@ app.include_router(router)
 @app.on_event("startup")
 def initialize_database():
     Base.metadata.create_all(bind=engine)
+    # Preserve old records while adding calculation ownership.
+    from sqlalchemy import inspect, text
+
+    with engine.begin() as connection:
+        columns = {c["name"] for c in inspect(connection).get_columns("calculations")}
+        if "user_id" not in columns:
+            connection.execute(text(
+                "ALTER TABLE calculations ADD COLUMN user_id INTEGER REFERENCES users(id)"
+            ))
+        connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_calculations_user_id ON calculations (user_id)"
+        ))
 
 
 

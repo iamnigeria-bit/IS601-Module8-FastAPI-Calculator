@@ -1,7 +1,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, String, func
+from sqlalchemy import DateTime, Float, String, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -40,6 +40,13 @@ class User(Base):
 # Module 11: Calculation Model
 class Calculation(Base):
     __tablename__ = "calculations"
+
+    # Module 14: Calculation ownership
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
 

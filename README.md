@@ -705,3 +705,33 @@ requests are accepted.
 HTTPS is required for production deployments.
 
 EOF
+
+
+## Module 14: User-owned BREAD calculations
+
+The saved-calculation interface at `/` requires login through `/login` (create an account at `/register`). The original arithmetic demonstration is retained separately. Saved calculations belong to the authenticated user; missing and other-user records return 404, and unauthenticated requests return 401.
+
+| Operation | Endpoint |
+|---|---|
+| Browse | GET /calculations |
+| Read | GET /calculations/{id} |
+| Edit | PUT /calculations/{id} |
+| Add | POST /calculations |
+| Delete | DELETE /calculations/{id} |
+
+### Local setup and tests
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m playwright install chromium
+export JWT_SECRET_KEY=$(python -c 'import secrets; print(secrets.token_hex(32))')
+python -m pytest -v -m "not e2e"
+python -m pytest tests/e2e/ -v -o addopts=""
+python main.py
+```
+
+Open http://localhost:8000. Stop a manually running server before running the end-to-end suite, which starts its own server. SQLite is the default local database; CI uses PostgreSQL for dedicated integration and end-to-end tests. Startup adds the nullable ownership column and index to older databases without deleting records. Unowned historical records are not visible in user histories.
+
+GitHub Actions tests the Module 14 branch before building, scanning, and publishing the Docker image. Docker Hub repository: https://hub.docker.com/r/brownie97/module10-fastapi (intended tag: `module14`; verify the completed workflow before relying on this tag).
