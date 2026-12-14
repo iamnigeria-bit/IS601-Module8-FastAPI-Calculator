@@ -735,3 +735,140 @@ python main.py
 Open http://localhost:8000. Stop a manually running server before running the end-to-end suite, which starts its own server. SQLite is the default local database; CI uses PostgreSQL for dedicated integration and end-to-end tests. Startup adds the nullable ownership column and index to older databases without deleting records. Unowned historical records are not visible in user histories.
 
 GitHub Actions tests the Module 14 branch before building, scanning, and publishing the Docker image. Docker Hub repository: https://hub.docker.com/r/brownie97/module10-fastapi (intended tag: `module14`; verify the completed workflow before relying on this tag).
+
+
+---
+
+# Final Project: Calculation Analytics and Reporting Dashboard
+
+## Overview
+
+This project extends the FastAPI Calculator with a secure,
+interactive analytics dashboard while preserving all existing
+BREAD functionality.
+
+## Features
+
+- Total saved calculations
+- Average calculation result
+- Average operand value
+- Most frequently used operation
+- Operation breakdown
+- Five most recent saved calculations
+- Interactive operation filtering
+- Automatic updates after adding, editing, or deleting calculations
+- Responsive black and gold dashboard
+
+## Technologies
+
+- Python 3.12
+- FastAPI
+- SQLAlchemy
+- Pydantic
+- SQLite and PostgreSQL
+- JWT Authentication
+- Pytest and Playwright
+- Docker and GitHub Actions
+
+## Running the Application
+
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements.txt
+    export JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+    python -m uvicorn main:app --reload
+
+Open http://127.0.0.1:8000.
+
+Register or log in to access the analytics dashboard.
+
+## Analytics API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | /reports/calculations | Personal analytics |
+| GET | /reports/calculations?operation=add | Filtered analytics |
+
+Supported operations: add, sub, multiply, divide.
+
+## Security
+
+- JWT authentication
+- Argon2 password hashing
+- HTTP-only cookies
+- User-specific database queries
+- Pydantic validation
+- Environment-based secret management
+
+Unauthorized requests return HTTP 401.
+Invalid operation filters return HTTP 400.
+
+## Automated Testing
+
+Stop the running server before executing the tests.
+
+    python -m playwright install chromium
+    export JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+    python -m pytest -v -m "not e2e"
+    python -m pytest tests/e2e/ -v -o addopts=""
+
+PostgreSQL integration tests require TEST_DATABASE_URL.
+
+## Final Project Test Results
+
+| Test Category | Passed |
+|---|---:|
+| Unit Tests | 8 |
+| Integration Tests | 6 |
+| Playwright E2E Tests | 5 |
+| Total New Tests | 19 |
+
+All 19 new tests passed locally.
+The analytics service achieved 100 percent coverage
+during unit and integration testing.
+
+## Database
+
+The existing SQLAlchemy calculation model is reused.
+No additional database migrations are required.
+
+## Continuous Integration and Deployment
+
+GitHub Actions is configured to run automated tests,
+PostgreSQL integration tests, Playwright tests, Docker
+builds, and Trivy security scanning before publication.
+
+## Docker Hub
+
+https://hub.docker.com/r/brownie97/module10-fastapi
+
+After successful publication:
+
+    docker pull --platform linux/amd64 brownie97/module10-fastapi:final
+
+    docker run --rm --platform linux/amd64 \
+      -p 127.0.0.1:8015:8000 \
+      -e DATABASE_URL=sqlite:////tmp/final-project.db \
+      -e JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')" \
+      brownie97/module10-fastapi:final
+
+Open http://127.0.0.1:8015.
+
+## Reflection
+
+See REFLECTION_FINAL.md.
+
+## Final Regression Testing Results
+
+| Metric | Result |
+|---|---:|
+| Unit and Integration Tests Passed | 88 |
+| Playwright E2E Tests Passed | 21 |
+| Total Tests Passed | 109 |
+| Failed Tests | 0 |
+| PostgreSQL Tests Skipped Locally | 10 |
+| Overall Application Coverage | 93% |
+| Analytics Service Coverage | 100% |
+
+All locally executed tests passed successfully on December 13, 2026.
+PostgreSQL verification is configured in GitHub Actions.

@@ -10,6 +10,7 @@ on:
       - module12-user-calculation-routes
       - module13-jwt-authentication
       - module14-bread-calculations
+      - final-project-analytics
   pull_request:
     branches:
       - main
@@ -18,6 +19,7 @@ on:
       - module12-user-calculation-routes
       - module13-jwt-authentication
       - module14-bread-calculations
+      - final-project-analytics
   workflow_dispatch:
 
 permissions:
@@ -85,7 +87,7 @@ jobs:
   publish:
     name: Publish Docker Image
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/module14-bread-calculations'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/final-project-analytics'
     runs-on: ubuntu-24.04
 
     steps:
@@ -96,12 +98,12 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Build image for security scanning
-        run: docker build -t module14-fastapi:scan .
+        run: docker build -t final-fastapi:scan .
 
       - name: Scan Docker image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: module14-fastapi:scan
+          image-ref: final-fastapi:scan
           format: table
           exit-code: '1'
           ignore-unfixed: true
@@ -120,4 +122,4 @@ jobs:
           push: true
           tags: |
             brownie97/module10-fastapi:latest
-            brownie97/module10-fastapi:module14
+            brownie97/module10-fastapi:final

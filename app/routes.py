@@ -317,3 +317,29 @@ def login_user(
     response.headers["Cache-Control"] = "no-store"
 
     return TokenResponse(access_token=token)
+
+
+# Final Project: Calculation Analytics
+from app.analytics_service import get_calculation_analytics
+from app.schemas import CalculationAnalytics, CalculationType
+
+
+@router.get(
+    "/reports/calculations",
+    response_model=CalculationAnalytics,
+    tags=["Analytics"],
+)
+def calculation_analytics(
+    response: Response,
+    operation: CalculationType | None = None,
+    db: Session = Depends(get_db),
+    user: UserRead = Depends(current_user),
+):
+    """Return private analytics for the signed-in user."""
+    response.headers["Cache-Control"] = "no-store"
+
+    return get_calculation_analytics(
+        db,
+        user.id,
+        operation,
+    )

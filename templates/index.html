@@ -327,6 +327,83 @@
 <p id="bread-user">Checking authentication...</p>
 <div id="bread-guest"><a href="/login">Log In</a> | <a href="/register">Create Account</a></div>
 <div id="bread-tools" hidden>
+
+<style>
+#analytics-panel {
+    background: #151515;
+    color: white;
+    border: 1px solid #d4af37;
+    border-radius: 12px;
+    padding: 24px;
+    margin: 24px 0;
+}
+#analytics-panel h2 {color: #d4af37;}
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px;
+    margin: 20px 0;
+}
+.analytics-card {
+    background: #262626;
+    padding: 18px;
+    border-radius: 8px;
+}
+.analytics-card strong {
+    display: block;
+    color: #d4af37;
+    font-size: 26px;
+    margin-top: 10px;
+}
+#analytics-panel select {
+    padding: 8px;
+    border-radius: 5px;
+}
+#analytics-breakdown, #analytics-recent {
+    line-height: 1.8;
+}
+</style>
+
+<section id="analytics-panel">
+    <h2>Calculation Analytics</h2>
+    <p>Explore your saved calculation activity.</p>
+
+    <label for="analytics-filter">Filter by operation:</label>
+    <select id="analytics-filter">
+        <option value="">All Operations</option>
+        <option value="add">Addition</option>
+        <option value="sub">Subtraction</option>
+        <option value="multiply">Multiplication</option>
+        <option value="divide">Division</option>
+    </select>
+
+    <div class="analytics-grid">
+        <div class="analytics-card">
+            Total Calculations
+            <strong id="analytics-total">0</strong>
+        </div>
+        <div class="analytics-card">
+            Average Result
+            <strong id="analytics-result">—</strong>
+        </div>
+        <div class="analytics-card">
+            Average Operand
+            <strong id="analytics-operand">—</strong>
+        </div>
+        <div class="analytics-card">
+            Favorite Operation
+            <strong id="analytics-favorite">—</strong>
+        </div>
+    </div>
+
+    <h3>Operation Breakdown</h3>
+    <div id="analytics-breakdown"></div>
+
+    <h3>Recent Calculations</h3>
+    <div id="analytics-recent"></div>
+    <p id="analytics-status" role="status"></p>
+</section>
+
 <form id="bread-form" novalidate>
 <input id="bread-a" type="number" step="any" placeholder="First number" aria-label="First number">
 <select id="bread-type" aria-label="Operation">
@@ -363,6 +440,57 @@ function reset() {
     el('bread-cancel').hidden = true;
 }
 const expression = item => `${item.a} ${symbols[item.type]} ${item.b}`;
+
+const operationNames = {
+    add: 'Addition',
+    sub: 'Subtraction',
+    multiply: 'Multiplication',
+    divide: 'Division'
+};
+
+async function loadAnalytics() {
+    const filter = el('analytics-filter').value;
+    const query = filter
+        ? '?operation=' + encodeURIComponent(filter)
+        : '';
+
+    try {
+        const data = await api('/reports/calculations' + query);
+
+        el('analytics-total').textContent = data.total_calculations;
+        el('analytics-result').textContent = data.average_result ?? '—';
+        el('analytics-operand').textContent = data.average_operand ?? '—';
+        el('analytics-favorite').textContent =
+            operationNames[data.favorite_operation] ?? '—';
+
+        el('analytics-breakdown').textContent =
+            Object.entries(data.operation_breakdown)
+                .map(([key, count]) => `${operationNames[key]}: ${count}`)
+                .join(' | ');
+
+        const recent = el('analytics-recent');
+        recent.replaceChildren();
+
+        for (const item of data.recent_calculations) {
+            const line = document.createElement('div');
+            line.textContent = `${expression(item)} = ${item.result}`;
+            recent.appendChild(line);
+        }
+
+        if (!data.recent_calculations.length) {
+            recent.textContent = 'No saved calculations.';
+        }
+
+        el('analytics-status').textContent = 'Analytics updated.';
+    } catch (error) {
+        el('analytics-status').textContent =
+            'Unable to load analytics: ' + error.message;
+    }
+}
+
+el('analytics-filter').addEventListener('change', loadAnalytics);
+
+
 async function history() {
     const records = await api('/calculations');
     const table = el('bread-history');
@@ -409,6 +537,7 @@ async function history() {
         row.appendChild(actions);
         table.appendChild(row);
     }
+    await loadAnalytics();
 }
 el('bread-form').addEventListener('submit', async event => {
     event.preventDefault();

@@ -65,3 +65,14 @@ class CalculationRead(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
+
+
+# Final Project: Calculation Analytics
+
+class CalculationAnalytics(BaseModel):
+    total_calculations: int
+    average_result: float | None
+    average_operand: float | None
+    favorite_operation: CalculationType | None
+    operation_breakdown: dict[str, int]
+    recent_calculations: list[CalculationRead]
