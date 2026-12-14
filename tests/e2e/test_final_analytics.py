@@ -30,14 +30,27 @@ def sign_in(page):
 
 
 def save_calculation(page, a, b, operation):
+    save = page.locator("#bread-save")
+    expect(save).to_be_enabled()
+
     page.fill("#bread-a", str(a))
     page.fill("#bread-b", str(b))
     page.select_option("#bread-type", operation)
-    page.click("#bread-save")
 
+    with page.expect_response(
+        lambda response:
+            response.url.endswith("/calculations")
+            and response.request.method == "POST"
+    ) as response_info:
+        save.click()
+
+    assert response_info.value.status == 201
+
+    expect(save).to_be_enabled()
     expect(page.locator("#bread-message")).to_contain_text(
         "Calculation saved."
     )
+
 
 
 def test_analytics_dashboard(page, fastapi_server):
