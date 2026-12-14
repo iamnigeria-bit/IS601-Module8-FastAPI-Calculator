@@ -112,6 +112,9 @@ def test_analytics_updates_after_edit_and_delete(page, fastapi_server):
     page.goto(BASE_URL)
 
     expect(page.locator("#analytics-panel")).to_be_visible()
+    expect(page.locator("#analytics-status")).to_have_text(
+        "Analytics updated."
+    )
 
     save_calculation(page, 20, 10, "add")
     expect(page.locator("#analytics-result")).to_have_text("30")
@@ -119,18 +122,45 @@ def test_analytics_updates_after_edit_and_delete(page, fastapi_server):
     row = page.locator("#bread-history tr")
     row.get_by_role("button", name="Edit").click()
 
-    page.fill("#bread-a", "50")
-    page.click("#bread-save")
+    save = page.locator("#bread-save")
+    expect(save).to_have_text("Update Calculation")
+    expect(page.locator("#bread-a")).to_have_value("20")
+    expect(page.locator("#bread-b")).to_have_value("10")
 
+    page.fill("#bread-a", "50")
+    expect(page.locator("#bread-a")).to_have_value("50")
+    expect(page.locator("#bread-b")).to_have_value("10")
+
+    with page.expect_response(
+        lambda response:
+            "/calculations/" in response.url
+            and response.request.method == "PUT"
+    ) as response_info:
+        save.click()
+
+    assert response_info.value.status == 200
+    expect(save).to_be_enabled()
+    expect(page.locator("#bread-message")).to_contain_text(
+        "Calculation updated."
+    )
     expect(page.locator("#analytics-result")).to_have_text("60")
 
     page.once("dialog", lambda dialog: dialog.accept())
-    row.get_by_role("button", name="Delete").click()
+
+    with page.expect_response(
+        lambda response:
+            "/calculations/" in response.url
+            and response.request.method == "DELETE"
+    ) as response_info:
+        row.get_by_role("button", name="Delete").click()
+
+    assert response_info.value.status == 204
 
     expect(page.locator("#analytics-total")).to_have_text("0")
     expect(page.locator("#analytics-recent")).to_have_text(
         "No saved calculations."
     )
+
 
 
 def test_analytics_unauthorized(page, fastapi_server):
